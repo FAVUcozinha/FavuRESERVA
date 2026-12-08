@@ -1,8 +1,8 @@
-const CACHE_NAME = 'favu-client-v104-itens-congelados';
+const CACHE_NAME = 'favu-client-v157-catalogo';
 const urlsToCache = [
   './',
   './index.html',
-  './cardapio.html',
+  './pedido.html',
   './style.css',
   './style-cardapio.css',
   './script.js',
@@ -27,7 +27,7 @@ self.addEventListener('activate', event => {
     caches.keys().then(cacheNames => {
       return Promise.all(
         cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) return caches.delete(cacheName);
+          if (cacheName !== CACHE_NAME && cacheName.startsWith('favu-client')) return caches.delete(cacheName);
         })
       );
     }).then(() => self.clients.claim())
@@ -41,6 +41,9 @@ self.addEventListener('fetch', event => {
 
   // Nunca intercepte upload, POST, PUT, PATCH, DELETE etc.
   if (req.method !== 'GET') return;
+
+  // O painel (pasta FAVUAdmin) tem o seu próprio controle; o do site não interfere nele.
+  if (new URL(url).pathname.startsWith('/FAVUAdmin/')) return;
 
   // Nunca intercepte Firebase/Google APIs. Isso evita conflito com Auth, Firestore e Storage.
   if (
