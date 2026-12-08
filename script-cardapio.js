@@ -265,6 +265,21 @@ function aplicarTemaSite(t) {
             r.push(`body { background: ${fundo} !important; background-attachment: fixed !important; }`);
         } else root.style.setProperty('--bg-color', fundo);
     }
+    // 2026-12-08: fundo com imagem (cobre a tela, sem repetir) e véu translúcido por cima,
+    // na página inicial (bgImg) e no cardápio (bgImgCardapio).
+    {
+        const pre = ehCardapio ? 'C' : '';
+        const img = ehCardapio ? t.bgImgCardapio : t.bgImg;
+        if (t['bgModo' + pre] === 'imagem' && img && img !== '__sem__') {
+            const veu = Math.max(0, Math.min(90, Number(t['bgVeu' + pre] ?? 40))) / 100;
+            const corV = String(t['bgVeuCor' + pre] || '#F4E6CB');
+            const hex = corV.replace('#', '');
+            const h = hex.length === 3 ? hex.split('').map(x => x + x).join('') : hex.padEnd(6, '0');
+            const rgba = `rgba(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}, ${veu})`;
+            r.push(`body { background: transparent !important; } html { background: ${corV}; }`);
+            r.push(`body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(${rgba}, ${rgba}), url('${String(img).replace(/'/g, "%27")}') center / cover no-repeat; }`);
+        }
+    }
     // Cores gerais com degradê: a variável usa a primeira cor do degradê.
     const corSolida = v => ehDegrade(v) ? primeiraCor(v) : v;
     if (t.card) root.style.setProperty('--card-bg', corSolida(t.card)); else root.style.removeProperty('--card-bg');
@@ -435,7 +450,7 @@ async function resolverImagemTema(valor) {
     } catch (e) { return ''; }
 }
 async function resolverImagensTema(t) {
-    const campos = ['logoPrincipal', 'logoMenu', 'imgTopo', 'imgRodape', 'logoRodape', 'imgQuemSomos', 'imgTopoCardapio', 'imgRodapeCardapio', 'logoMenuCardapio'];
+    const campos = ['logoPrincipal', 'logoMenu', 'imgTopo', 'imgRodape', 'logoRodape', 'imgQuemSomos', 'imgTopoCardapio', 'imgRodapeCardapio', 'logoMenuCardapio', 'bgImg', 'bgImgCardapio'];
     const valores = await Promise.all(campos.map(k => resolverImagemTema(t[k])));
     const out = { ...t };
     campos.forEach((k, i) => { out[k] = valores[i]; });
@@ -591,6 +606,8 @@ async function descobrirCardapioAtual() {
         window.__cardapiosExistentes = new Set(['padrao', ...lista.map(c => c && c.id).filter(Boolean)]);
         const achado = pedido && pedido !== 'padrao' ? lista.find(c => c && c.id === pedido && c.ativo !== false) : null;
         if (achado) window.__cardapioAtual = { id: achado.id, nome: achado.nome || achado.id };
+        // 2026-12-08: o cardápio padrão também pode ser pausado no painel.
+        window.__padraoPausado = !!lista.find(c => c && c.id === 'padrao' && c.ativo === false);
     } catch (e) {}
     if (!pedido || pedido === 'padrao') return;
     // Os links internos continuam neste cardápio.
@@ -613,7 +630,7 @@ function cardapiosDaCategoria(c) {
     return validos.length ? validos : ['padrao'];
 }
 function cardapioDaCategoria(c) { return cardapiosDaCategoria(c)[0] || ''; }
-function categoriaNoCardapioAtual(c) { return cardapiosDaCategoria(c).includes(window.__cardapioAtual.id); }
+function categoriaNoCardapioAtual(c) { if (window.__cardapioAtual.id === 'padrao' && window.__padraoPausado) return false; return cardapiosDaCategoria(c).includes(window.__cardapioAtual.id); }
 
 
 // =====================================================================
