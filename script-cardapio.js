@@ -277,7 +277,10 @@ function aplicarTemaSite(t) {
             const h = hex.length === 3 ? hex.split('').map(x => x + x).join('') : hex.padEnd(6, '0');
             const rgba = `rgba(${parseInt(h.slice(0, 2), 16)}, ${parseInt(h.slice(2, 4), 16)}, ${parseInt(h.slice(4, 6), 16)}, ${veu})`;
             r.push(`body { background: transparent !important; } html { background: ${corV}; }`);
-            r.push(`body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(${rgba}, ${rgba}), url('${String(img).replace(/'/g, "%27")}') center / cover no-repeat; }`);
+            // Encaixe: cobrir a tela | repetir como padrão (azulejo) | ajustar à largura.
+            const enc = String(t['bgEncaixe' + pre] || 'cobrir');
+            const pos = enc === 'repetir' ? '0 0 / min(420px, 55vw) auto repeat' : enc === 'largura' ? 'top center / 100% auto no-repeat' : 'center / cover no-repeat';
+            r.push(`body::before { content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none; background: linear-gradient(${rgba}, ${rgba}), url('${String(img).replace(/'/g, "%27")}') ${pos}; background-color: ${corV}; }`);
         }
     }
     // Cores gerais com degradê: a variável usa a primeira cor do degradê.
@@ -602,12 +605,34 @@ async function descobrirCardapioAtual() {
             return l;
         });
         doBanco.catch(() => {});
-        const lista = Array.isArray(guardada) ? guardada : await doBanco;
+        // 2026-12-09: espera a lista do banco por até 2,5 s (pausar um cardápio vale na hora);
+        // se demorar, usa a guardada e, se a do banco vier diferente, recarrega a página uma vez.
+        const espera = new Promise(r => setTimeout(() => r(null), Array.isArray(guardada) ? 2500 : 15000));
+        let lista = await Promise.race([doBanco.catch(() => null), espera]);
+        if (!Array.isArray(lista)) {
+            lista = Array.isArray(guardada) ? guardada : [];
+            doBanco.then(l => {
+                if (JSON.stringify(l) !== JSON.stringify(guardada) && !sessionStorage.getItem('favu_recarregou_cardapios')) {
+                    try { sessionStorage.setItem('favu_recarregou_cardapios', '1'); } catch (e) {}
+                    location.reload();
+                }
+            }).catch(() => {});
+        }
         window.__cardapiosExistentes = new Set(['padrao', ...lista.map(c => c && c.id).filter(Boolean)]);
         const achado = pedido && pedido !== 'padrao' ? lista.find(c => c && c.id === pedido && c.ativo !== false) : null;
         if (achado) window.__cardapioAtual = { id: achado.id, nome: achado.nome || achado.id };
         // 2026-12-08: o cardápio padrão também pode ser pausado no painel.
         window.__padraoPausado = !!lista.find(c => c && c.id === 'padrao' && c.ativo === false);
+        // Cardápio pausado, oculto ou inexistente: avisa que está fora do ar e mostra os disponíveis.
+        const foraDoAr = (pedido && pedido !== 'padrao') ? !achado : window.__padraoPausado;
+        if (foraDoAr) {
+            const disp = [
+                ...(window.__padraoPausado ? [] : [{ id: 'padrao', nome: (lista.find(c => c && c.id === 'padrao') || {}).nome || 'Cardápio' }]),
+                ...lista.filter(c => c && c.id && c.id !== 'padrao' && c.ativo !== false)
+            ];
+            window.__cardapioForaDoAr = true;
+            mostrarCardapioForaDoAr(disp);
+        }
     } catch (e) {}
     if (!pedido || pedido === 'padrao') return;
     // Os links internos continuam neste cardápio.
@@ -2550,3 +2575,35 @@ document.addEventListener("DOMContentLoaded", async function () {
     // Inicia o cardápio!
     iniciarCardapio();
 });
+
+// 2026-12-09: tela "Cardápio fora do ar" (no visual do site), com os cardápios disponíveis agora.
+function mostrarCardapioForaDoAr(disp) {
+    const esc = v => String(v ?? '').replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const pagina = location.pathname.split('/').pop() || 'pedido.html';
+    const montar = () => {
+        if (document.getElementById('favu-fora-do-ar')) return;
+        const el = document.createElement('div');
+        el.id = 'favu-fora-do-ar';
+        el.innerHTML = `<div class="fda-card">
+            <img src="images/favu.png" alt="FAVU" class="fda-logo" onerror="this.style.display='none'">
+            <h1>Cardápio fora do ar</h1>
+            <p>Este cardápio não está disponível no momento.${disp.length ? ' Veja o que está disponível agora:' : ''}</p>
+            <div class="fda-lista">${disp.map(c => `<a class="fda-bt" href="${esc(c.id === 'padrao' ? pagina : `${pagina}?menu=${encodeURIComponent(c.id)}`)}">${esc(c.nome || 'Cardápio')}</a>`).join('')}</div>
+            <a class="fda-inicio" href="./">Voltar ao início</a>
+        </div>`;
+        const st = document.createElement('style');
+        st.textContent = `#favu-fora-do-ar{position:fixed;inset:0;z-index:99999;background:var(--bg-color,#F4E6CB);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;font-family:inherit}
+        #favu-fora-do-ar .fda-card{background:var(--card-bg,#FFF5EB);border-radius:var(--border-radius,16px);box-shadow:var(--shadow,0 4px 15px rgba(29,40,20,.08));padding:32px 26px;max-width:460px;width:100%;text-align:center;color:var(--text-dark,#1D2814)}
+        #favu-fora-do-ar .fda-logo{width:120px;margin:0 auto 14px;display:block}
+        #favu-fora-do-ar h1{font-family:'Cocogoose','Basic Choice',sans-serif;color:var(--accent-orange,#E09F41);font-size:26px;margin:0 0 10px;text-transform:uppercase;letter-spacing:.02em}
+        #favu-fora-do-ar p{margin:0 0 20px;font-size:16px;line-height:1.45;color:var(--text-light,#46493A)}
+        #favu-fora-do-ar .fda-lista{display:flex;flex-direction:column;gap:10px}
+        #favu-fora-do-ar .fda-bt{display:block;padding:14px 18px;border-radius:999px;background:var(--accent-orange,#E09F41);color:#fff;font-weight:700;text-decoration:none;font-size:16px}
+        #favu-fora-do-ar .fda-inicio{display:inline-block;margin-top:18px;color:var(--text-dark,#1D2814);font-weight:600;font-size:14.5px}
+        body.fda-aberto{overflow:hidden}`;
+        document.head.appendChild(st);
+        document.body.appendChild(el);
+        document.body.classList.add('fda-aberto');
+    };
+    if (document.body) montar(); else document.addEventListener('DOMContentLoaded', montar);
+}
