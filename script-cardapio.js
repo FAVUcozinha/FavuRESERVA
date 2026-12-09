@@ -2092,7 +2092,21 @@ document.addEventListener("DOMContentLoaded", async function () {
     }
 
     function gerarIdPedido() { return `PED-${new Date().toISOString().slice(0,10).replace(/-/g, "")}${new Date().toTimeString().slice(0,8).replace(/:/g, "")}`; }
-    function validarEFormatarTelefone(telefone) { const n = telefone.replace(/\D/g, ''); return n.length >= 10 ? '55' + n : '5581' + n; }
+    function validarEFormatarTelefone(telefone) {
+        let n = String(telefone || '').replace(/\D/g, '');
+        if (n.startsWith('00')) n = n.slice(2);
+        if (/^55\d{10,11}$/.test(n)) return n;          // já veio com +55
+        if (n.length >= 10) return '55' + n.replace(/^0/, '');
+        return '5581' + n;
+    }
+    // Nome do cliente sempre com a primeira letra de cada nome maiúscula (ex.: "Guilherme Gomes").
+    function nomeProprioCliente(s) {
+        const minus = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'du', 'del']);
+        const t = String(s || '').trim().replace(/\s+/g, ' ');
+        if (!t) return '';
+        return t.toLocaleLowerCase('pt-BR').split(' ').map((w, i) => (i > 0 && minus.has(w)) ? w
+            : w.replace(/(^|[-'’])(\p{L})/gu, (m, a, b) => a + b.toLocaleUpperCase('pt-BR'))).join(' ');
+    }
 
     function escaparSeletorCss(value) {
         const texto = String(value || '');
@@ -2423,7 +2437,7 @@ document.addEventListener("DOMContentLoaded", async function () {
             txt += `\n`;
         }
         
-        const nm = document.getElementById("nome").value;
+        const nm = nomeProprioCliente(document.getElementById("nome").value);
         const tel = document.getElementById("telefone").value;
         const dt = document.getElementById("data").value;
         const hrInput = document.getElementById("horario");
