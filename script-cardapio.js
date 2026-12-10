@@ -2078,7 +2078,7 @@ document.addEventListener("DOMContentLoaded", async function () {
                 if (statusCupomCliente === 'inativo') {
                     cupomMessage.innerHTML = '<span class="cupom-error">Cupom inativo.</span>';
                     cupomAplicado = { codigo: null, desconto: 0, mensagem: '' };
-                } else if (dadosCupom.dataValidade && new Date() > new Date(dadosCupom.dataValidade)) {
+                } else if (dadosCupom.dataValidade && new Date() > fimValidadeCupomCliente(dadosCupom.dataValidade)) {
                     cupomMessage.innerHTML = '<span class="cupom-error">Cupom expirado.</span>';
                     cupomAplicado = { codigo: null, desconto: 0, mensagem: '' };
                 } else if (isCupomEsgotadoCliente(dadosCupom)) {
@@ -2606,4 +2606,166 @@ function mostrarCardapioForaDoAr(disp) {
         document.body.classList.add('fda-aberto');
     };
     if (document.body) montar(); else document.addEventListener('DOMContentLoaded', montar);
+}
+
+
+// Lista do campo de seleção (forma de pagamento) no visual do site — igual ao painel.
+// =====================================================================
+// CAMPOS DE SELEÇÃO NO PADRÃO DO PAINEL (2026-12-09)
+// A lista que abre ao tocar num <select> passa a ser desenhada pelo painel
+// (no computador, logo abaixo do campo; no celular, uma janela que sobe de baixo),
+// em vez da lista do sistema do aparelho. O <select> continua sendo o mesmo:
+// valor, eventos "change" e tudo o que já funcionava seguem iguais.
+// =====================================================================
+(function() {
+    const st = document.createElement('style');
+    st.textContent = `.rd-dd{position:fixed;z-index:100000;background:var(--card-bg,#FFF5EB);border:1px solid rgba(29,40,20,.12);border-radius:16px;box-shadow:0 14px 34px rgba(29,40,20,.18);padding:6px;font-family:inherit;color:var(--text-dark,#1D2814);display:flex;flex-direction:column}
+    .rd-dd-lista{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px;max-height:320px}
+    .rd-dd-op{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;font-size:15px;cursor:pointer;user-select:none}
+    .rd-dd-op:hover,.rd-dd-op.foco{background:rgba(224,159,65,.12)}
+    .rd-dd-op.sel{background:rgba(224,159,65,.2);font-weight:700}
+    .rd-dd-ok{color:var(--accent-orange,#E09F41);font-weight:800}
+    .rd-dd-op.off{opacity:.4;cursor:default}
+    .rd-dd.folha{left:0!important;right:0;bottom:0;top:auto!important;width:auto!important;border-radius:22px 22px 0 0;max-height:78vh;padding:6px 12px calc(16px + env(safe-area-inset-bottom))}
+    .rd-dd.folha .rd-dd-lista{max-height:none}
+    .rd-dd-cab{display:flex;align-items:center;justify-content:space-between;padding:12px 6px;border-bottom:1px solid rgba(29,40,20,.1);margin-bottom:6px}
+    .rd-dd-cab b{font-size:17px}
+    .rd-dd-x{width:38px;height:38px;border-radius:12px;border:1px solid rgba(29,40,20,.15);background:#fff;font-size:20px;color:inherit;cursor:pointer}
+    .rd-dd-fundo{position:fixed;inset:0;z-index:99999;background:rgba(29,40,20,.35)}
+    .rd-dd-busca{padding:4px 4px 8px}.rd-dd-busca input{width:100%;height:42px;border:1px solid rgba(29,40,20,.15);border-radius:12px;padding:0 12px;font:inherit}`;
+    document.head.appendChild(st);
+    const pular = s => !s || s.multiple || s.size > 1 || s.disabled || s.dataset.nativo !== undefined ;
+    const norm = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    let dd = null, fundo = null, atual = null, foco = -1;
+    function rotulo(s) {
+        const id = s.id && document.querySelector(`label[for="${CSS.escape(s.id)}"]`);
+        if (id) return id.textContent.trim();
+        const box = s.closest('.rd-fi, .form-group, .rd-nt-c, .site-campo, div');
+        const l = box && box.querySelector('label');
+        return (l && l.textContent.trim().replace(/\s+/g, ' ')) || s.getAttribute('aria-label') || 'Escolha uma opção';
+    }
+    function fechar(devolverFoco) {
+        if (!dd) return;
+        dd.remove(); fundo?.remove(); dd = fundo = null;
+        document.body.classList.remove('rd-dd-aberto');
+        const s = atual; atual = null; foco = -1;
+        if (devolverFoco && s) try { s.focus({ preventScroll: true }); } catch (e) {}
+        window.removeEventListener('resize', aoMudar); document.removeEventListener('scroll', aoRolar, true);
+    }
+    const aoMudar = () => fechar(false);
+    const aoRolar = e => { if (dd && !dd.contains(e.target)) fechar(false); };
+    function escolher(i) {
+        const s = atual; if (!s) return;
+        const o = s.options[i]; if (!o || o.disabled) return;
+        const mudou = s.selectedIndex !== i;
+        s.selectedIndex = i;
+        fechar(true);
+        if (mudou) { s.dispatchEvent(new Event('input', { bubbles: true })); s.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    function itensVisiveis() { return dd ? [...dd.querySelectorAll('.rd-dd-op:not(.off):not([hidden])')] : []; }
+    function marcar(n) {
+        const its = itensVisiveis(); if (!its.length) return;
+        foco = Math.max(0, Math.min(its.length - 1, n));
+        its.forEach((el, k) => el.classList.toggle('foco', k === foco));
+        its[foco].scrollIntoView({ block: 'nearest' });
+    }
+    function abrir(s) {
+        if (atual === s) return fechar(true);
+        fechar(false);
+        atual = s;
+        const celular = window.innerWidth <= 640;
+        const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        let html = '', grupo = null;
+        [...s.options].forEach((o, i) => {
+            const g = o.parentElement.tagName === 'OPTGROUP' ? o.parentElement : null;
+            if (g !== grupo) { grupo = g; if (g) html += `<div class="rd-dd-grp">${esc(g.label)}</div>`; }
+            if (o.hidden) return;
+            const sel = i === s.selectedIndex;
+            html += `<div class="rd-dd-op ${sel ? 'sel' : ''} ${o.disabled ? 'off' : ''}" role="option" aria-selected="${sel}" data-i="${i}"><span>${esc(o.textContent.trim() || '—')}</span>${sel ? '<span class="rd-dd-ok">✓</span>' : ''}</div>`;
+        });
+        const muitos = s.options.length > 12;
+        dd = document.createElement('div');
+        dd.className = `rd-dd ${celular ? 'folha' : ''}`;
+        dd.setAttribute('role', 'listbox');
+        dd.innerHTML = `${celular ? `<div class="rd-dd-cab"><b>${esc(rotulo(s))}</b><button type="button" class="rd-dd-x" aria-label="Fechar">&times;</button></div>` : ''}
+            ${muitos ? '<div class="rd-dd-busca"><input type="search" placeholder="Buscar..." autocomplete="off"></div>' : ''}
+            <div class="rd-dd-lista">${html}</div>`;
+        if (celular) { fundo = document.createElement('div'); fundo.className = 'rd-dd-fundo'; fundo.onclick = () => fechar(true); document.body.appendChild(fundo); }
+        document.body.appendChild(dd);
+        document.body.classList.add('rd-dd-aberto');
+        if (!celular) {
+            const r = s.getBoundingClientRect();
+            const larg = Math.min(Math.max(r.width, 200), Math.max(260, r.width), window.innerWidth - 16);
+            const baixo = window.innerHeight - r.bottom - 12, cima = r.top - 12;
+            const maxH = Math.min(340, Math.max(baixo, cima));
+            dd.style.width = `${larg}px`;
+            dd.style.left = `${Math.min(Math.max(8, r.left), window.innerWidth - larg - 8)}px`;
+            dd.querySelector('.rd-dd-lista').style.maxHeight = `${maxH - (muitos ? 52 : 0)}px`;
+            if (baixo >= Math.min(220, dd.offsetHeight) || baixo >= cima) dd.style.top = `${r.bottom + 6}px`;
+            else dd.style.top = `${Math.max(8, r.top - 6 - dd.offsetHeight)}px`;
+        }
+        dd.addEventListener('mousedown', e => { if (!e.target.closest('input')) e.preventDefault(); });
+        dd.addEventListener('click', e => {
+            if (e.target.closest('.rd-dd-x')) return fechar(true);
+            const op = e.target.closest('.rd-dd-op'); if (op && !op.classList.contains('off')) escolher(Number(op.dataset.i));
+        });
+        const busca = dd.querySelector('.rd-dd-busca input');
+        if (busca) {
+            busca.addEventListener('input', () => { const q = norm(busca.value); dd.querySelectorAll('.rd-dd-op').forEach(el => { el.hidden = !!q && !norm(el.textContent).includes(q); }); marcar(0); });
+            if (!celular) setTimeout(() => busca.focus({ preventScroll: true }), 0);
+        }
+        const selEl = dd.querySelector('.rd-dd-op.sel');
+        if (selEl) { const lista = dd.querySelector('.rd-dd-lista'); lista.scrollTop = Math.max(0, selEl.offsetTop - lista.clientHeight / 2 + selEl.offsetHeight / 2); foco = itensVisiveis().indexOf(selEl); }
+        window.addEventListener('resize', aoMudar); document.addEventListener('scroll', aoRolar, true);
+    }
+    // mouse (computador)
+    document.addEventListener('mousedown', e => {
+        const s = e.target.closest && e.target.closest('select');
+        if (s && !pular(s) && e.button === 0) { e.preventDefault(); try { s.focus({ preventScroll: true }); } catch (er) {} abrir(s); return; }
+        if (dd && !dd.contains(e.target)) fechar(false);
+    }, true);
+    // toque (celular/tablet): abre no "toque", não quando a pessoa está rolando a tela
+    let toque = null;
+    document.addEventListener('touchstart', e => {
+        const s = e.target.closest && e.target.closest('select');
+        toque = s && !pular(s) ? { s, x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+        if (dd && !dd.contains(e.target) && !s) fechar(false);
+    }, { capture: true, passive: true });
+    document.addEventListener('touchend', e => {
+        if (!toque) return;
+        const s = toque.s; toque = null;
+        e.preventDefault();
+        abrir(s);
+    }, { capture: true, passive: false });
+    document.addEventListener('touchmove', e => { if (toque) { const t = e.touches[0]; if (Math.hypot(t.clientX - toque.x, t.clientY - toque.y) > 10) toque = null; } }, { capture: true, passive: true });
+    // teclado
+    document.addEventListener('keydown', e => {
+        if (dd) {
+            if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return fechar(true); }
+            if (e.key === 'ArrowDown') { e.preventDefault(); return marcar(foco + 1); }
+            if (e.key === 'ArrowUp') { e.preventDefault(); return marcar(foco - 1); }
+            if (e.key === 'Enter') { e.preventDefault(); const el = itensVisiveis()[foco]; if (el) escolher(Number(el.dataset.i)); return; }
+            if (e.key === 'Tab') return fechar(false);
+            if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !(e.target instanceof HTMLInputElement)) {
+                // digitar as primeiras letras pula para a opção
+                const agora = Date.now(); window.__rdDdTxt = (agora - (window.__rdDdT || 0) < 800 ? (window.__rdDdTxt || '') : '') + norm(e.key); window.__rdDdT = agora;
+                const its = itensVisiveis(); const k = its.findIndex(el => norm(el.textContent).trim().startsWith(window.__rdDdTxt));
+                if (k >= 0) { e.preventDefault(); marcar(k); }
+            }
+            return;
+        }
+        const s = e.target; if (!(s instanceof HTMLSelectElement) || pular(s)) return;
+        if (e.key === ' ' || e.key === 'Enter' || (e.altKey && e.key === 'ArrowDown') || e.key === 'F4') { e.preventDefault(); abrir(s); }
+    }, true);
+    window.fecharListaSelectSite = () => fechar(false);
+})();
+
+// Cupom vale até o fim do dia da validade, no horário local (antes, "2026-12-09"
+// era lido como meia-noite UTC e o cupom vencia às 21h do dia anterior).
+function fimValidadeCupomCliente(raw) {
+    const m = typeof raw === 'string' && raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const d = m ? new Date(+m[1], +m[2] - 1, +m[3]) : (raw && raw.toDate ? raw.toDate() : new Date(raw));
+    if (isNaN(d.getTime())) return new Date(8640000000000000);
+    d.setHours(23, 59, 59, 999);
+    return d;
 }
