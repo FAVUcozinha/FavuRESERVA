@@ -2619,7 +2619,7 @@ function mostrarCardapioForaDoAr(disp) {
 // =====================================================================
 (function() {
     const st = document.createElement('style');
-    st.textContent = `.rd-dd{position:fixed;z-index:100000;background:var(--card-bg,#FFF5EB);border:1px solid rgba(29,40,20,.12);border-radius:16px;box-shadow:0 14px 34px rgba(29,40,20,.18);padding:6px;font-family:inherit;color:var(--text-dark,#1D2814);display:flex;flex-direction:column}
+    st.textContent = `.rd-dd{position:fixed;z-index:100000;background:var(--card-bg,#FFF5EB);border:1px solid rgba(29,40,20,.12);border-radius:16px;box-shadow:0 14px 34px rgba(29,40,20,.18);padding:6px;font-family:var(--font-numbers, Arial, Helvetica, sans-serif);color:var(--text-dark,#1D2814);display:flex;flex-direction:column}
     .rd-dd-lista{overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:2px;max-height:320px}
     .rd-dd-op{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:12px;font-size:15px;cursor:pointer;user-select:none}
     .rd-dd-op:hover,.rd-dd-op.foco{background:rgba(224,159,65,.12)}
@@ -2683,7 +2683,7 @@ function mostrarCardapioForaDoAr(disp) {
             const sel = i === s.selectedIndex;
             html += `<div class="rd-dd-op ${sel ? 'sel' : ''} ${o.disabled ? 'off' : ''}" role="option" aria-selected="${sel}" data-i="${i}"><span>${esc(o.textContent.trim() || '—')}</span>${sel ? '<span class="rd-dd-ok">✓</span>' : ''}</div>`;
         });
-        const muitos = s.options.length > 12;
+        const muitos = false;
         dd = document.createElement('div');
         dd.className = `rd-dd ${celular ? 'folha' : ''}`;
         dd.setAttribute('role', 'listbox');
